@@ -1,0 +1,66 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: saga
+      POSTGRES_PASSWORD: saga
+      POSTGRES_DB: saga
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saga -d saga"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    ports:
+      - "5432:5432"
+
+  ministack:
+    image: ministackorg/ministack:latest
+    ports:
+      - "4566:4566"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import socket; socket.create_connection(('localhost', 4566), 2).close()\""]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  saga:
+    build:
+      context: .
+      args: { APP: saga }
+    environment: &service-env
+      DATABASE_URL: postgres://saga:saga@postgres:5432/saga?sslmode=disable
+      SQS_ENDPOINT: http://ministack:4566
+    ports:
+      - "${SAGA_PORT:-4001}:4001"
+    depends_on:
+      postgres: { condition: service_healthy }
+      ministack: { condition: service_healthy }
+
+  hotel:
+    build:
+      context: .
+      args: { APP: hotel }
+    environment: *service-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      ministack: { condition: service_healthy }
+
+  flight:
+    build:
+      context: .
+      args: { APP: flight }
+    environment: *service-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      ministack: { condition: service_healthy }
+
+  rent:
+    build:
+      context: .
+      args: { APP: rent }
+    environment: *service-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      ministack: { condition: service_healthy }
